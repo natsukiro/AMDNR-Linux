@@ -134,5 +134,6 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
     déjà `AoM-Retold.sh` : ni la 0.3.5.8.30 ni le garde-fou de signaux ne le corrigent ;
   - sans le hook (lancement par défaut) : le jeu affiche « Another process may be tampering with
     the game » (message de `AoMRT_s.exe` lui-même), puis atteint le menu principal après « OK ».
-    On ne sait pas si cette alerte existait avant la migration : les DLL du paquet présentes dans
-    le dossier (`d3d12.dll`, `d3d12core.dll`, `d3dcompiler_47.dll`) se chargent même sans hook.
+    Test A/B le même jour : après désinstallation complète d'AMDNR (aucune DLL du paquet dans le
+    dossier), l'alerte apparaît à l'identique. Elle ne vient donc pas de la migration ni d'AMDNR.
+    Le paquet a été réinstallé ensuite avec le même `OptiScaler.ini`.
