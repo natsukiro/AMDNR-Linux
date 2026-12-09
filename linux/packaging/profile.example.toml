@@ -1,0 +1,26 @@
+# Machine profile for AMDNR-Linux. Copy to ~/.config/amdnr-linux/profile.toml
+# and adapt; the real profile is never committed. It records the choices
+# validated on one PC so that a later setup repeats them.
+
+[gpu]
+name = "AMD Radeon RX 9070 XT"   # from: amdnr-linux-manage ... / rocminfo
+gfx = "gfx1201"                   # RDNA 4
+mesa = "26.3"                     # RADV; Mochi compiles its SPIR-V with it
+
+[runtime]
+rocm = "private"                  # "private" (fetch-rocm.py 7.2.4) or "system" (/opt/rocm)
+proton = "GE-Proton11-17"         # validated; proton-cachyos-slr accepted
+neural_runtime = "lmxxf"          # default NrBackend; Mochi per game: manage.py set-runtime <game> mochizuki
+mochi_networks = "~/.local/share/amdnr-linux/models/310.9.16"
+
+[display]
+resolution = "3440x1440"
+refresh_hz = 157
+hdr = false
+
+# One table per game that runs the bridge.
+[games.cyberpunk2077]
+directory = "/path/to/Cyberpunk 2077/bin/x64"
+proxy = "wininet.dll"             # the game ships Microsoft's dbghelp.dll
+neural_runtime = "mochizuki"
+launcher = "umu-run, GAMEID=umu-1091500, STORE=gog"
