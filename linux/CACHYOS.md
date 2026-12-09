@@ -1,0 +1,66 @@
+# AMDNR-Linux pour CachyOS (branche `cachyos-0.3.5.8.30`)
+
+Décisions prises le 2026-12-09 avant tout développement. Ce fichier est la référence
+de la branche ; toute dérive doit y être consignée.
+
+## Périmètre
+
+- Inclus : le pont et le lanceur Linux acceptent, vérifient et exécutent les binaires
+  Windows de la release `Alpha0.3.5.8.30` (hôte 0.3.5.8.30, lmxxf 0.4.6.2, Mochi 0.1.1),
+  et la PR #61 amont (sous-rectangles FFX, profondeur en handle NT partagé) est fusionnée.
+- Exclus : Anywhere, Desktop NR/Magpie, le Launcher WPF, ACM/HDR Windows 11, Alt-Tab,
+  Play Anywhere, Daniel (NeuralHub), WrongGPU.
+- Le code C++ amont publié s'arrête à 0.3.4.2 : les nouveautés 0.3.5.x n'existent qu'en
+  binaires et ne sont pas recompilées.
+
+## Étapes (chacune validée avant la suivante)
+
+0. Fork v0.3.7 (correctif pile de signaux noyau 7.3.x) + hôte 0.3.5.8R2, passe neuronale
+   vérifiée sur la machine cible.
+1. Hôte 0.3.5.8.30 + lmxxf 0.4.6.2.
+2. Mochi 0.1.1 (sans HIP : D3D12 direct via vkd3d-proton, repli pont Vulkan ; modèles
+   extraits localement de `nvngx_dlss.dll` du jeu par `dlssnr_extract_model.exe`, stockés dans
+   `~/.local/share/amdnr-linux/models/`, jamais versionnés).
+
+Critère de validation : `OptiScaler.log` montre le backend neuronal initialisé sans `[E]`,
+15 min sans plantage, capture MangoHud FSR4 vs NR, contrôle visuel par l'utilisateur.
+Jeu de test : Cities: Skylines II en D3D12 (`CS2_DX12=1`).
+
+## Plateforme
+
+- ROCm : celui du système (`/opt/rocm`, paquets CachyOS 10.2, `libamdhip64.so.7`) par défaut ;
+  le paquet privé ROCm 7.2.4 (`fetch-rocm.py`) reste en secours.
+- Proton : GE-Proton11-17 principal (seul validé) ; proton-cachyos-slr 11.0 accepté avec le
+  contournement `AMDHIP64_7.DLL` existant.
+- Paquet : PKGBUILD local `amdnr-linux-git`, installation dans `/opt/amdnr-linux`, entrée
+  `.desktop` corrigée. Aucun binaire publié sur GitHub : le PKGBUILD télécharge les assets
+  amont aux SHA-256 épinglés (instantané du 2026-12-09, les assets du tag ayant été remplacés
+  sous le même nom) et compile le pont et vkd3d-proton localement.
+- Profil machine : seul un modèle (`profile.example.toml`) est versionné ; le profil réel vit
+  dans `~/.config/amdnr-linux/profile.toml`. Machine de référence : RX 9070 XT (gfx1201),
+  Ryzen 7 5800X3D, noyau CachyOS 7.3.x, KDE Wayland, 3440×1440 à 157 Hz, HDR désactivé en jeu.
+- Backend neuronal par défaut : lmxxf ; Mochi activé par jeu jusqu'à validation.
+
+## Écarts constatés pendant l'étape 0 (2026-12-09)
+
+- **ROCm système 10.2 inutilisable sous Wine pour l'instant.** Sous GE-Proton11-17,
+  `hipStreamCreate` renvoie 2 (mémoire insuffisante) juste après un `hipMalloc` réussi, de
+  manière reproductible (`exception_context`). Le même appel fonctionne en natif. Le ROCm
+  privé 7.2.4 (`fetch-rocm.py`) devient donc la valeur par défaut, et il passe tout le banc GPU.
+  Les en-têtes du pont restent ceux de `rocm-hip-sdk` (système). Piste pour plus tard : faire
+  passer `AMD_LOG_LEVEL` dans la liste blanche de `test.py`.
+- **`d3dcompiler_47` ≥ 10.0.14393 obligatoire.** La version 10.0.10074 (sha `8c4376…`, celle
+  qu'utilisaient les installations CS2, AoM et l'ancien `amdnr-pkg`) fait échouer la compilation
+  du shader codec de lmxxf (« optimization did not converge »). La 10.0.17134.12 passe. Le chemin
+  du compilateur va dans le profil local, jamais dans le dépôt.
+- **`libelf1` réépinglé** en `0.186-1ubuntu0.2` : la `0ubuntu0.1` n'est plus sur
+  archive.ubuntu.com (404).
+
+## Dépôt et version
+
+- Fork GitHub de `hassanm0301/AMDNR-Linux` ; remote `upstream-windows` =
+  `3zwr1/AMD-NR---OptiScaler`. `main` reste identique à hassanm0301 ; le travail vit sur
+  `cachyos-0.3.5.8.30`. Pas de PR vers hassanm0301 pour l'instant.
+- Version : `v0.3.8-cachyos`.
+- Installations existantes (CS2, Age of Mythology Retold) migrées en place après validation,
+  avec sauvegarde ; l'ancien paquet 0.3.5.6 et `/tmp/opencode` ne sont pas touchés.
