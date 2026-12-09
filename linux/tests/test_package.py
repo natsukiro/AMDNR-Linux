@@ -521,12 +521,19 @@ class PackageTests(unittest.TestCase):
         rocm = self.bundle / "rocm/lib"
         rocm.mkdir(parents=True)
         (rocm / "libamdhip64.so.7").write_bytes(b"fixture")
-        before = {"WINEDLLOVERRIDES": "version=n", "LD_LIBRARY_PATH": "/existing", "LD_PRELOAD": "overlay.so"}
+        cache = tempfile.TemporaryDirectory(prefix="amdnr-preload-")
+        self.addCleanup(cache.cleanup)
+        before = {"WINEDLLOVERRIDES": "version=n", "LD_LIBRARY_PATH": "/existing", "LD_PRELOAD": "overlay.so",
+                  "XDG_CACHE_HOME": cache.name}
         after = launch.environment(self.bundle, before)
         self.assertEqual(before["WINEDLLOVERRIDES"], "version=n")
         self.assertTrue(after["WINEDLLOVERRIDES"].startswith("version=n;"))
         self.assertEqual(after["LD_LIBRARY_PATH"], str(rocm) + ":" + str(self.bundle / "x86_64-unix") + ":/existing")
-        self.assertEqual(after["LD_PRELOAD"], "libamdnr_signal_guard.so:overlay.so")
+        guard, rest = after["LD_PRELOAD"].split(":", 1)
+        self.assertEqual(rest, "overlay.so")
+        self.assertTrue(guard.startswith(cache.name + "/amdnr-linux/preload/"), guard)
+        self.assertFalse(any(character.isspace() for character in guard))
+        self.assertEqual(Path(guard).read_bytes(), (self.bundle / "x86_64-unix/libamdnr_signal_guard.so").read_bytes())
         self.assertEqual(after["AMDNR_HIP_LIBRARY"], str(rocm / "libamdhip64.so.7"))
 
     def test_environment_rejects_legacy_elf_builtin(self):

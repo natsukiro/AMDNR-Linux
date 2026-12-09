@@ -257,6 +257,21 @@ def restore_prefixes(bundle, force=False):
             shutil.rmtree(backups)
     (bundle / "prefixes.lock").unlink(missing_ok=True)
 
+def preload_path(guard, env):
+    if not any(character.isspace() or character == ":" for character in str(guard)):
+        return guard
+    data = guard.read_bytes()
+    cache = Path(env.get("XDG_CACHE_HOME") or Path(env.get("HOME") or Path.home()) / ".cache")
+    target = cache / "amdnr-linux/preload" / hashlib.sha256(data).hexdigest()[:16] / guard.name
+    if any(character.isspace() or character == ":" for character in str(target)):
+        raise ValueError(f"No space-free location for the signal guard preload: {target}")
+    if not target.is_file() or target.read_bytes() != data:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_suffix(".tmp")
+        temporary.write_bytes(data)
+        temporary.replace(target)
+    return target
+
 def environment(bundle, original):
     env = original.copy()
     root = bundle.resolve()
@@ -274,10 +289,12 @@ def environment(bundle, original):
         raise ValueError(f"Wine signal compatibility library missing: {guard}")
     env["AMDNR_HIP_LIBRARY"] = str(rocm / "libamdhip64.so.7")
     env["LD_LIBRARY_PATH"] = str(rocm) + ":" + str(guard.parent) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-    # Use a library name: LD_PRELOAD splits absolute paths on spaces, which
-    # would break games installed in e.g. "The Witcher 3". LD_LIBRARY_PATH
-    # preserves spaces. Keep existing overlay/instrumentation preloads.
-    env["LD_PRELOAD"] = guard.name + (":" + env["LD_PRELOAD"] if env.get("LD_PRELOAD") else "")
+    # Preload by absolute path: Steam Linux Runtime's pressure-vessel (used by
+    # umu-run and Steam) resolves a bare library name against the host's ld.so
+    # cache only, so the guard silently failed to load inside the container.
+    # LD_PRELOAD splits on spaces, so a guard under e.g. "The Witcher 3" is
+    # copied to a space-free cache path first. Keep existing preloads.
+    env["LD_PRELOAD"] = str(preload_path(guard, env)) + (":" + env["LD_PRELOAD"] if env.get("LD_PRELOAD") else "")
     env["WINEDLLPATH"] = str(root) + (":" + env["WINEDLLPATH"] if env.get("WINEDLLPATH") else "")
     # vkd3d-proton devices require DXVK's DXGI. Wine's built-in DXGI uses
     # Wine vkd3d's different device ABI and crashes when creating a swapchain.

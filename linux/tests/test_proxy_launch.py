@@ -53,10 +53,19 @@ class ProxyLaunchTests(unittest.TestCase):
             "pathlib.Path(sys.argv[1]).write_text(json.dumps({'args': sys.argv[2:], 'env': dict(os.environ)}))\n"
         )
         self.env = os.environ.copy()
+        self.preload_cache = tempfile.TemporaryDirectory(prefix="amdnr-preload-")
+        self.addCleanup(self.preload_cache.cleanup)
+        self.env["XDG_CACHE_HOME"] = self.preload_cache.name
         for name in ("LD_PRELOAD", "LD_LIBRARY_PATH", "WINEDLLPATH", "WINEDLLOVERRIDES",
                      "STEAM_COMPAT_DATA_PATH", "WINEPREFIX", "PYTHONPATH", "PYTHONHOME"):
             self.env.pop(name, None)
         self.env["WINEPREFIX"] = str(self.prefix)
+
+    def assertPreload(self, value, suffix):
+        self.assertTrue(value.endswith(suffix), value)
+        guard = Path(value[:len(value) - len(suffix)] if suffix else value)
+        self.assertTrue(str(guard).startswith(self.preload_cache.name + "/amdnr-linux/preload/"), guard)
+        self.assertEqual(guard.read_bytes(), (self.bundle / "x86_64-unix/libamdnr_signal_guard.so").read_bytes())
 
     def select(self, proxy):
         (self.bundle / "proxy.json").write_text(json.dumps({"proxy": proxy}))
@@ -68,7 +77,8 @@ class ProxyLaunchTests(unittest.TestCase):
     def test_selected_proxy_override_and_existing_settings_are_preserved(self):
         original = {"WINEDLLOVERRIDES": "dinput8=n,b;steam_api64=n;version=b;nvapi,nvapi64=d",
                     "LD_PRELOAD": "user-overlay.so", "LD_LIBRARY_PATH": "/user libraries",
-                    "WINEDLLPATH": "/user Wine libraries", "USER_SETTING": "preserve"}
+                    "WINEDLLPATH": "/user Wine libraries", "USER_SETTING": "preserve",
+                    "XDG_CACHE_HOME": self.preload_cache.name}
         for selected in proxies.SUPPORTED:
             with self.subTest(proxy=selected):
                 self.select(selected)
@@ -85,7 +95,7 @@ class ProxyLaunchTests(unittest.TestCase):
                 self.assertEqual(effective["dxgi"], "n")
                 self.assertEqual(effective["d3d12"], "n,b")
                 self.assertEqual(effective["amdhip64_7"], "b")
-                self.assertEqual(configured["LD_PRELOAD"], "libamdnr_signal_guard.so:user-overlay.so")
+                self.assertPreload(configured["LD_PRELOAD"], ":user-overlay.so")
                 self.assertTrue(configured["LD_LIBRARY_PATH"].endswith(":" + original["LD_LIBRARY_PATH"]))
                 self.assertTrue(configured["WINEDLLPATH"].endswith(":" + original["WINEDLLPATH"]))
                 self.assertEqual(configured["USER_SETTING"], "preserve")
@@ -103,7 +113,7 @@ class ProxyLaunchTests(unittest.TestCase):
         self.assertEqual(effective["winmm"], "b")
         self.assertEqual(effective["dinput8"], "n,b")
         self.assertEqual(captured["env"]["AMDNR_HIP_LIBRARY"], str(self.bundle / "rocm/lib/libamdhip64.so.7"))
-        self.assertEqual(captured["env"]["LD_PRELOAD"], "libamdnr_signal_guard.so")
+        self.assertPreload(captured["env"]["LD_PRELOAD"], "")
         self.assertTrue((self.prefix / "drive_c/windows/system32/AMDHIP64_7.DLL").is_file())
 
     def test_missing_proxy_configuration_preserves_legacy_winmm_behavior(self):
