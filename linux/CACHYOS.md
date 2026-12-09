@@ -129,9 +129,20 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
     menu atteint, lmxxf actif par le chemin DX11 → D3D12 d'OptiScaler (7 800 images, aucune
     erreur), fermeture propre (code 0).
 - Relance d'Age of Mythology Retold le 2026-12-09 :
-  - avec le hook AMDNR (`AMDNR_HOOK=1`) : plantage C0000005 (écriture) dans le code du jeu
-    environ 10 s après le démarrage, avant le premier affichage. C'est le plantage que décrit
-    déjà `AoM-Retold.sh` : ni la 0.3.5.8.30 ni le garde-fou de signaux ne le corrigent ;
+  - avec le hook AMDNR (`AMDNR_HOOK=1`) : plantage C0000005 (écriture en `0x94E`, à
+    `AoMRT_s.exe+0x30219E0`) environ 10 s après le démarrage, avant le premier affichage. C'est le
+    plantage que décrit `AoM-Retold.sh`, qui l'attribuait à tort au noyau 7.3.8 et à la glibc 2.44.
+    **Cause trouvée** : OptiScaler pose des détours sur les fonctions FSR2 que `AoMRT_s.exe`
+    exporte (`[FSR-INPUTS] api=fsr2exe source=export module=AoMRT_s.exe hooked=1`).
+    **Correctif** : `[Inputs] EnableFsr2Inputs = false` dans l'`OptiScaler.ini` du jeu.
+    Vérifié par trois lancements de 60 s : avec FSR2 et FSR3 coupés, puis avec FSR2 seul coupé, le
+    jeu atteint le menu principal avec AMDNR chargé (0 `[E]`) ; le lancement témoin avec `auto`
+    replante à la même adresse en 17 s. Pas encore vérifié en partie.
+    Conséquence : OptiScaler ne peut plus remplacer le FSR2 intégré au jeu ; le FSR2 natif tourne
+    tel quel s'il est choisi. `libxess` reste interceptée, donc XeSS en jeu est la voie probable
+    pour qu'OptiScaler prenne la main (non vérifié).
+    `manage.py install` remplace l'ini par celui du paquet : après une réinstallation, il faut
+    remettre ce réglage ;
   - sans le hook (lancement par défaut) : le jeu affiche « Another process may be tampering with
     the game » (message de `AoMRT_s.exe` lui-même), puis atteint le menu principal après « OK ».
     Test A/B le même jour : après désinstallation complète d'AMDNR (aucune DLL du paquet dans le
