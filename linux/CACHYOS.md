@@ -91,6 +91,9 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
     usage ; seul le preset par défaut a été vérifié en jeu.
   - lmxxf reste le runtime par défaut ; `manage.py set-runtime <jeu> mochizuki` choisit Mochi.
 
+- **Critère non rempli à la lettre** : étapes validées par l'utilisateur, mais sessions de
+  5, 8,5 et 3,5 min (15 min prévues) et aucune capture MangoHud FSR4 vs NR.
+
 ## Dépôt et version
 
 - Fork GitHub de `hassanm0301/AMDNR-Linux` ; remote `upstream-windows` =
@@ -110,11 +113,15 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
   `~/.cache/amdnr-linux/backups/desktop-*` pour que l'entrée du paquet s'affiche.
 - `setup.py` (donc le gestionnaire) prépare désormais 0.3.5.8.30 + lmxxf 0.4.6.2 ; `--mochi`
   ajoute Mochi si ses réseaux sont déjà extraits.
+- Le pont compilé par le PKGBUILD diffère octet par octet de celui de `linux/build` (chemins
+  de compilation) ; un paquet préparé depuis `/opt/amdnr-linux/linux/build` passe tout le banc
+  GPU. Seule la copie `file://` du PKGBUILD a été construite : la version versionnée clone
+  vkd3d-proton et ses sous-modules depuis GitHub.
 - Profil : modèle `linux/packaging/profile.example.toml` ; profil réel dans
   `~/.config/amdnr-linux/profile.toml`.
 - Migrations (sauvegardes sous `~/.cache/amdnr-linux/backups/`, réglages explicites de
   l'utilisateur reportés sur les nouveaux défauts) :
   - Cyberpunk 2077 : paquet avec Mochi, `NrBackend=mochizuki`.
-  - Age of Mythology Retold : 0.3.5.6 → paquet avec Mochi, lmxxf ; l'utilisateur y avait
-    désactivé NR (`[DlssNr] Enabled=false`), réglage conservé. Pas relancé après migration.
+  - Age of Mythology Retold : 0.3.5.6 → paquet avec Mochi, lmxxf ; l'ini contenait
+    `[DlssNr] Enabled=false`, conservé (NR est donc coupé). Pas relancé après migration.
   - Cities: Skylines II : paquet lmxxf seul (DX11, sans passe neuronale). Pas relancé.
