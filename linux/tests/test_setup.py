@@ -56,10 +56,10 @@ class SetupTests(unittest.TestCase):
             self.addCleanup(replacement.stop)
 
     def test_pinned_upstream_release(self):
-        self.assertEqual(setup.RELEASE_VERSION, "0.3.5.6")
-        self.assertEqual(setup.RELEASE_SHA256, "e7ffc09696f1a4e06d26dc0c228d15a9c74a0e56e3d24be6a130a0f5e49968d8")
+        self.assertEqual(setup.RELEASE_VERSION, "0.3.5.8.30")
+        self.assertEqual(setup.RELEASE_SHA256, "e4bb75c46c9644123c2788dd7751138bb4c2bca6f0a263d202fccac6da633de1")
         self.assertEqual(setup.RELEASE_URL, "https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/"
-                                            "Alpha0.3.5.6/AMDNR-v0.3.5.6.zip")
+                                            "Alpha0.3.5.8.30/AMDNR-v0.3.5.8.30.zip")
         # Earlier pinned archives stay accepted for staging by hand.
         self.assertEqual(setup.manage.RELEASES["725cef9da0608621fe3233a7127e6511b9543061fcecaba8348b2c55c608d448"],
                          "0.3.5.5R4")
@@ -67,8 +67,9 @@ class SetupTests(unittest.TestCase):
                          "0.3.5.8R2")
         self.assertEqual(len(set(setup.manage.RELEASES.values())), len(setup.manage.RELEASES))
         self.assertIn(setup.RELEASE_VERSION, setup.runtimes.HOST_RUNTIMES)
-        # The default release still includes lmxxf in its main archive.
-        self.assertNotIn(setup.RELEASE_VERSION, setup.manage.LMXXF_ARCHIVES)
+        # The default release ships lmxxf and Mochi as separate archives.
+        self.assertIn(setup.RELEASE_VERSION, setup.manage.LMXXF_ARCHIVES)
+        self.assertIn(setup.RELEASE_VERSION, setup.manage.MOCHI_COMPONENTS)
 
     def test_complete_binary_manifest(self):
         setup.verify_binaries()
@@ -160,7 +161,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(list(self.cache.iterdir()), [])
 
     def test_separate_lmxxf_archive_is_downloaded_only_for_a_release_that_has_one(self):
-        with patch.object(setup.runtimes, "fetch") as fetch:
+        with patch.object(setup, "RELEASE_VERSION", "0.3.5.6"), patch.object(setup.runtimes, "fetch") as fetch:
             self.assertIsNone(setup.fetch_lmxxf(self.cache))
         fetch.assert_not_called()
         separate = setup.manage.LMXXF_ARCHIVES["0.3.5.8R2"]

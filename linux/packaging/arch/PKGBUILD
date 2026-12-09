@@ -1,0 +1,69 @@
+# Local package for the CachyOS fork of AMDNR-Linux. It builds the HIP bridge
+# and the patched vkd3d-proton on this PC; no binary comes from GitHub. The
+# upstream AMDNR archives, the private ROCm runtime and Mochi's NVIDIA
+# networks are fetched or extracted per user at pinned SHA-256 by the manager
+# (setup.py / manage.py), never packaged.
+#
+# Build: makepkg -si   (in this folder)
+# A local vkd3d-proton checkout at the pinned revision, with its submodules,
+# can be reused instead of cloning: AMDNR_VKD3D_SOURCE=/path makepkg -si
+pkgname=amdnr-linux-git
+pkgver=0.3.8.r0
+pkgrel=1
+pkgdesc="AMDNR neural rendering for Linux games: HIP bridge for Wine, patched vkd3d-proton and manager (CachyOS fork)"
+arch=(x86_64)
+url="https://github.com/natsukiro/AMDNR-Linux"
+license=('GPL-3.0-or-later' 'LGPL-2.1-or-later')
+depends=(python pyside6 python-zstandard vulkan-icd-loader)
+makedepends=(git mingw-w64-gcc meson ninja glslang wine rocm-hip-sdk vulkan-headers)
+optdepends=('umu-launcher: launch non-Steam games with Proton'
+            'wine: extract the Mochi networks (manage.py extract-mochi-models)')
+provides=(amdnr-linux)
+conflicts=(amdnr-linux)
+# PE DLLs and the Wine builtin marker must stay exactly as built.
+options=(!strip !debug)
+_vkd3d=0bb64c56c8f0dcc11ecc0f6c56e00e4f7bd8d506
+source=("amdnr-linux::git+https://github.com/natsukiro/AMDNR-Linux.git#branch=cachyos-0.3.5.8.30"
+        "vkd3d-proton::git+https://github.com/HansKristian-Work/vkd3d-proton.git#commit=${_vkd3d}"
+        amdnr-linux-manager amdnr-linux-manage amdnr-linux-manager.desktop)
+sha256sums=('SKIP' 'SKIP'
+            '87e544862d970885a0898b5d6cc55370e36b08876bbc85c0999dd3a859cfaaf1' '3f284cafaa366b2a9663a2e407ac6fbec37a1e3c8b94cf0aed4ac3028c63c0b6' '9834aa4bd64c3a99d8f7a4a646a63e99df5f353a3005384c14377beb69985b6a')
+
+pkgver() {
+    cd amdnr-linux
+    printf "0.3.8.r%s.g%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    export AMDNR_BUILD_DIR="$srcdir/out" AMDNR_BUILD_JOBS="$(nproc)"
+    export AMDNR_VKD3D_SOURCE="${AMDNR_VKD3D_SOURCE:-$srcdir/vkd3d-proton}"
+    # build-vkd3d.sh checks the revision, fetches its submodules and applies the shared-buffer patch.
+    "$srcdir/amdnr-linux/linux/build-vkd3d.sh"
+    "$srcdir/amdnr-linux/linux/build.sh"
+}
+
+check() {
+    cd amdnr-linux/linux
+    python3 -m unittest discover -s tests -p 'test_*.py' >/dev/null
+}
+
+package() {
+    local dest="$pkgdir/opt/amdnr-linux" out="$srcdir/out"
+    install -d "$dest"
+    git -C "$srcdir/amdnr-linux" archive --format=tar HEAD | tar -x -C "$dest"
+    install -Dm644 "$out/d3d12.dll" "$out/d3d12core.dll" -t "$dest/linux/build"
+    install -Dm644 "$out/x86_64-windows/amdhip64_7.dll" -t "$dest/linux/build/x86_64-windows"
+    install -Dm755 "$out/x86_64-unix/amdhip64_7.so" "$out/x86_64-unix/libamdnr_signal_guard.so" \
+        -t "$dest/linux/build/x86_64-unix"
+    install -Dm644 "$out"/vkd3d-proton-{COPYING,LICENSE,AUTHORS} -t "$dest/linux/build"
+    cp -r --no-preserve=ownership "$out/vkd3d-licenses" "$dest/linux/build/vkd3d-licenses"
+    # setup.py accepts exactly these five binaries, by digest.
+    (cd "$dest" && sha256sum linux/build/d3d12.dll linux/build/d3d12core.dll \
+        linux/build/x86_64-windows/amdhip64_7.dll linux/build/x86_64-unix/amdhip64_7.so \
+        linux/build/x86_64-unix/libamdnr_signal_guard.so > BINARY-SHA256SUMS)
+    install -Dm755 "$srcdir/amdnr-linux-manager" "$srcdir/amdnr-linux-manage" -t "$pkgdir/usr/bin"
+    install -Dm644 "$srcdir/amdnr-linux-manager.desktop" -t "$pkgdir/usr/share/applications"
+    install -Dm644 "$dest/linux/appimage/amdnr-linux-manager.svg" \
+        "$pkgdir/usr/share/icons/hicolor/scalable/apps/amdnr-linux-manager.svg"
+    install -Dm644 "$dest/LICENSE" -t "$pkgdir/usr/share/licenses/$pkgname"
+}

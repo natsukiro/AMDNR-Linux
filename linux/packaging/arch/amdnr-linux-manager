@@ -1,0 +1,3 @@
+#!/bin/sh
+# Graphical manager; it writes only to ~/.local/share and ~/.cache.
+exec python3 /opt/amdnr-linux/linux/launcher.py "$@"

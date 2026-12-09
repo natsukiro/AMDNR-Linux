@@ -18,7 +18,7 @@ import manage
 import runtimes
 
 ROOT = Path(__file__).resolve().parent
-RELEASE_VERSION = "0.3.5.6"
+RELEASE_VERSION = "0.3.5.8.30"
 RELEASE_SHA256 = next(digest for digest, version in manage.RELEASES.items() if version == RELEASE_VERSION)
 ARCHIVE_NAME = f"AMDNR-v{RELEASE_VERSION}.zip"
 RELEASE_URL = f"https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha{RELEASE_VERSION}/{ARCHIVE_NAME}"
@@ -120,6 +120,19 @@ def fetch_lmxxf(cache):
                           user_agent="AMDNR-Linux-setup")
 
 
+def fetch_mochi(cache):
+    """The release's pinned Mochi component and the networks already extracted on this PC."""
+    component = manage.MOCHI_COMPONENTS.get(RELEASE_VERSION)
+    if component is None:
+        raise ValueError(f"AMDNR {RELEASE_VERSION} has no Mochi component.")
+    models = runtimes.mochi_models_folder()
+    runtimes.check_mochi_models(models)  # before the download: extraction needs the user's NVIDIA DLL
+    print(f"Downloading pinned AMDNR {RELEASE_VERSION} Mochi {component.version} component.", flush=True)
+    archive = runtimes.fetch(component.url, component.sha256, cache, component.name, component.size,
+                             user_agent="AMDNR-Linux-setup")
+    return archive, models
+
+
 def fetch_runtime(output, cache):
     spec = importlib.util.spec_from_file_location("amdnr_fetch_rocm", ROOT / "fetch-rocm.py")
     module = importlib.util.module_from_spec(spec)
@@ -128,7 +141,7 @@ def fetch_runtime(output, cache):
 
 
 def prepare(compiler, archive=None, output=None, cache=None, daniel=None, optipatcher=None, host=None,
-            model_e=False, dlss=None, accept_dlss_license=False, progress=None):
+            model_e=False, dlss=None, accept_dlss_license=False, progress=None, mochi=False):
     """daniel: a pinned danielblnc runtime version; optipatcher: a pinned
     plugin version (or True for the newest). Both are downloaded from their
     publishers, verified, and staged only when requested. host: None for the
@@ -139,7 +152,10 @@ def prepare(compiler, archive=None, output=None, cache=None, daniel=None, optipa
     model_e: also stage Model E (HelixSR), built on this PC by HelixSR's own
     setup from NVIDIA's DLSS DLL: dlss names a local copy, otherwise
     accept_dlss_license must be True to download NVIDIA's. A Model E built
-    earlier into cache is reused."""
+    earlier into cache is reused.
+
+    mochi: also stage the release's Mochi component, with the networks that
+    manage.py extract-mochi-models extracted on this PC; NrBackend stays lmxxf."""
     if sys.version_info < (3, 12):
         raise ValueError("Python 3.12 or newer is required.")
     compiler = Path(compiler).expanduser().resolve()
@@ -167,6 +183,8 @@ def prepare(compiler, archive=None, output=None, cache=None, daniel=None, optipa
         optipatcher = runtimes.optipatcher(None if optipatcher is True else optipatcher).version
     if model_e and build is not None:
         raise ValueError(f"{build.title} cannot load Model E; it needs the AMDNR host.")
+    if mochi and build is not None:
+        raise ValueError(f"{build.title} cannot run Mochi; it needs the AMDNR host.")
     expected = (build.sha256, build.title) if build else (RELEASE_SHA256, f"AMDNR {RELEASE_VERSION}")
     if archive is not None:
         archive = Path(archive).expanduser().resolve()
@@ -183,6 +201,7 @@ def prepare(compiler, archive=None, output=None, cache=None, daniel=None, optipa
     elif archive is None:
         archive = fetch_archive(cache)
     lmxxf = fetch_lmxxf(cache) if build is None else None
+    mochi = fetch_mochi(cache) if mochi else None
     # Always extract a fresh runtime from verified package archives. A mutable
     # runtime from a previous preparation is never silently trusted or reused.
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -200,6 +219,8 @@ def prepare(compiler, archive=None, output=None, cache=None, daniel=None, optipa
             components["model_e"] = built
         if lmxxf is not None:
             components["lmxxf"] = lmxxf
+        if mochi is not None:
+            components["mochi"] = mochi
         manage.stage(archive, compiler, output, ROOT / "build", runtime, **components)
     print(f"Prepared {output}\nNo game files were changed. Install with linux/manage.py install.")
     return output
@@ -230,11 +251,14 @@ def main(argv=None):
     dlss.add_argument("--accept-nvidia-dlss-license", action="store_true",
                       help=f"Download NVIDIA's DLSS {runtimes.DLSS_FOR_HELIXSR.version} DLL from NVIDIA's GitHub; "
                            f"you accept NVIDIA's licence ({runtimes.DLSS_LICENSE})")
+    command.add_argument("--mochi", action="store_true",
+                         help="Also stage Mochi (mochizuki0323) beside lmxxf, with the networks extracted first by "
+                              "manage.py extract-mochi-models; choose it per game with manage.py set-runtime")
     args = parser.parse_args(argv)
     if (args.dlss or args.accept_nvidia_dlss_license) and not args.model_e:
         parser.error("--dlss and --accept-nvidia-dlss-license are used only with --model-e")
     prepare(args.compiler, args.archive, args.output, args.cache, args.daniel_runtime, args.optipatcher, args.host,
-            args.model_e, args.dlss, args.accept_nvidia_dlss_license)
+            args.model_e, args.dlss, args.accept_nvidia_dlss_license, mochi=args.mochi)
 
 
 if __name__ == "__main__":
