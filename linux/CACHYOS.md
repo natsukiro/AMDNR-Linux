@@ -57,8 +57,9 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
   archive.ubuntu.com (404).
 
 - **CS2 n'est pas un jeu de test D3D12.** `-force-d3d12` donne un écran noir même sans
-  AMDNR (`Kernel 'KDepthDownsample8DualUav' not found` en boucle). CS2 reste en DX11 : AMDNR n'y
-  apporte qu'OptiScaler (FSR, FG), jamais la passe neuronale.
+  AMDNR (`Kernel 'KDepthDownsample8DualUav' not found` en boucle). CS2 reste en DX11. La passe neuronale
+  y tourne quand même : OptiScaler fait passer le DX11 par D3D12 pour FSR
+  (`Dx11Upscaler=ffx_12`), et lmxxf traite ces images (corrigé le 2026-12-09, voir plus bas).
 - **Le garde-fou de signaux ne se chargeait pas sous pressure-vessel** (umu, Steam Linux
   Runtime) : un nom nu dans `LD_PRELOAD` n'est cherché que dans le cache ld.so de l'hôte.
   Corrigé : chemin absolu, copié dans `~/.cache/amdnr-linux/preload/` si le chemin du jeu
@@ -124,4 +125,14 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
   - Cyberpunk 2077 : paquet avec Mochi, `NrBackend=mochizuki`.
   - Age of Mythology Retold : 0.3.5.6 → paquet avec Mochi, lmxxf ; l'ini contenait
     `[DlssNr] Enabled=false`, conservé (NR est donc coupé). Pas relancé après migration.
-  - Cities: Skylines II : paquet lmxxf seul (DX11, sans passe neuronale). Pas relancé.
+  - Cities: Skylines II : paquet lmxxf seul (sans les réseaux de Mochi). Relancé le 2026-12-09 :
+    menu atteint, lmxxf actif par le chemin DX11 → D3D12 d'OptiScaler (7 800 images, aucune
+    erreur), fermeture propre (code 0).
+- Relance d'Age of Mythology Retold le 2026-12-09 :
+  - avec le hook AMDNR (`AMDNR_HOOK=1`) : plantage C0000005 (écriture) dans le code du jeu
+    environ 10 s après le démarrage, avant le premier affichage. C'est le plantage que décrit
+    déjà `AoM-Retold.sh` : ni la 0.3.5.8.30 ni le garde-fou de signaux ne le corrigent ;
+  - sans le hook (lancement par défaut) : le jeu affiche « Another process may be tampering with
+    the game » (message de `AoMRT_s.exe` lui-même), puis atteint le menu principal après « OK ».
+    On ne sait pas si cette alerte existait avant la migration : les DLL du paquet présentes dans
+    le dossier (`d3d12.dll`, `d3d12core.dll`, `d3dcompiler_47.dll`) se chargent même sans hook.
