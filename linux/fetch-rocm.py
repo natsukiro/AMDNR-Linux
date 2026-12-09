@@ -19,7 +19,7 @@ PACKAGES = [
     (AMD + "c/comgr/comgr_3.0.0.70204-93~22.04_amd64.deb", "58460d117131369a248d334ba749609abea8591cd05752ac572c9a10f31ac006"),
     (AMD + "h/hsa-rocr/hsa-rocr_1.18.0.70204-93~22.04_amd64.deb", "7fccbb91e38fadd126538f15e02c66e20db717a60eb03f2a045e47497bf67405"),
     (AMD + "r/rocprofiler-register/rocprofiler-register_0.6.0.70204-93~22.04_amd64.deb", "c2780e37a7217329b5d3d40e682ae6979481b1a59b86415a0cdf849b9c142bfd"),
-    (UBUNTU + "e/elfutils/libelf1_0.186-1ubuntu0.1_amd64.deb", "2cc781614b045b450a1e073ee3b0902f393ee58ede1d2ea4526ad805fcccf538"),
+    (UBUNTU + "e/elfutils/libelf1_0.186-1ubuntu0.2_amd64.deb", "8a6e04ce4a2749b3c0938cb95064ffdf330bfeef62c8a69ba5a2391e7d1127e6"),
     (UBUNTU + "n/numactl/libnuma1_2.0.14-3ubuntu2_amd64.deb", "0721c89001fbbd1ada23e89da5d60e762763c1a7b3dc814a2e9a518480a8043d"),
 ]
 LIBRARIES = {
