@@ -18,13 +18,13 @@ de la branche ; toute dérive doit y être consignée.
 0. Fork v0.3.7 (correctif pile de signaux noyau 7.3.x) + hôte 0.3.5.8R2, passe neuronale
    vérifiée sur la machine cible.
 1. Hôte 0.3.5.8.30 + lmxxf 0.4.6.2.
-2. Mochi 0.1.1 (sans HIP : D3D12 direct via vkd3d-proton, repli pont Vulkan ; modèles
-   extraits localement de `nvngx_dlss.dll` du jeu par `dlssnr_extract_model.exe`, stockés dans
-   `~/.local/share/amdnr-linux/models/`, jamais versionnés).
+2. Mochi 0.1.1 (sans HIP ; modèles extraits localement de `nvngx_dlssnr.dll` 310.9.16 par
+   `dlssnr_extract_model.exe` sous Wine, stockés dans `~/.local/share/amdnr-linux/models/`,
+   jamais versionnés).
 
 Critère de validation : `OptiScaler.log` montre le backend neuronal initialisé sans `[E]`,
 15 min sans plantage, capture MangoHud FSR4 vs NR, contrôle visuel par l'utilisateur.
-Jeu de test : Cities: Skylines II en D3D12 (`CS2_DX12=1`).
+Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus bas).
 
 ## Plateforme
 
@@ -73,8 +73,23 @@ Jeu de test : Cities: Skylines II en D3D12 (`CS2_DX12=1`).
 - **Étape 1** : hôte 0.3.5.8.30 et lmxxf 0.4.6.2 épinglés dans `manage.py`. L'archive lmxxf
   porte désormais la version de lmxxf (`AMDNR-lmxxf-0.4.6.2.zip`) et n'apparaît pas dans
   `SHA256SUMS.txt` : son empreinte vient de l'API GitHub. Banc GPU complet réussi.
-  `AMDNRFinalImageFlow.dll` (transfert d'image d'Anywhere/Desktop NR) et `dlssnr-amd/` (Mochi)
-  ne sont pas encore inclus dans le paquet.
+  `AMDNRFinalImageFlow.dll` (transfert d'image d'Anywhere/Desktop NR, exclus du périmètre)
+  n'est pas inclus dans le paquet. Validée par l'utilisateur sur Cyberpunk le 2026-12-09
+  (11 505 images lmxxf, aucune erreur, fermeture propre).
+- **Étape 2 validée le 2026-12-09** sur Cyberpunk 2077 : Mochi 0.1.1, réseau
+  CC_SILVER_AARDWOLD, 6 857 images, aucune erreur hors Streamline, fermeture propre, « ça marche »
+  de l'utilisateur après bascules NR on/off. Overlay : `NR Mochi 0.1.1 VK Full 4.8 ms`.
+  - **Écart : pas de D3D12 direct.** Le test canari du passthrough D3D12 demande
+    `IAmdExtD3DDevice5`, absent de vkd3d-proton (0x80004002) : Mochi tourne par son pont Vulkan
+    sur RADV, qui compile lui-même les SPIR-V (les binaires PAL de `aco/rdna4` ne servent pas).
+  - `nvngx_dlssnr.dll` 310.9.16 vient de Hogwarts Legacy (Streamline). L'extraction est
+    déterministe ; `dlssnr.bin` et `dlssnr-small.bin` sont épinglés, avec l'extracteur et la DLL.
+  - Les `dlssnr-amd/` de l'hôte (29 nov.) et du composant (7 déc.) se recouvrent sur 133
+    fichiers, dont 28 diffèrent : le composant, plus récent, l'emporte, comme quand le lanceur
+    Windows l'installe par-dessus le mod.
+  - Les poids INT4 des presets ultra/balanced/performance sont générés par Mochi au premier
+    usage ; seul le preset par défaut a été vérifié en jeu.
+  - lmxxf reste le runtime par défaut ; `manage.py set-runtime <jeu> mochizuki` choisit Mochi.
 
 ## Dépôt et version
 

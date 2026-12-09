@@ -350,6 +350,128 @@ class StageComponentTests(unittest.TestCase):
             self.stage(b"MZ host", lmxxf=self.root / "split-0-lmxxf.zip")
         self.assertFalse(any(re.match(r"staged-", path.name) for path in self.root.iterdir()))
 
+    def mochi_inputs(self, **changes):
+        """A Mochi component laid out like 0.1.1's and networks like the extractor's output."""
+        count = len(list(self.root.glob("component-*.zip")))
+        component = self.root / f"component-{count}.zip"
+        members = {"MochizukiNrRuntime.dll": b"MZ mochi", "dlssnr-amd/shaders/g_attn.spv": b"new",
+                   "dlssnr-amd/lang/English.txt": b"texts", "Licenses/LICENSE-mochizuki0323.txt": b"MIT",
+                   "Licenses/AMDNR_NOTICE.txt": b"component notice",
+                   "model-tools/dlssnr_extract_model.exe": b"MZ extractor", "MOCHI-README.txt": b"docs"}
+        members.update(changes)
+        with zipfile.ZipFile(component, "w") as bundle:
+            for name, data in members.items():
+                if data is not None:
+                    bundle.writestr(name, data)
+        models = self.root / f"models-{count}"
+        models.mkdir()
+        for name in runtimes.MOCHI_MODELS:
+            (models / name).write_bytes(b"NRMODEL1" + name.encode())
+        pins = {name: digest(b"NRMODEL1" + name.encode()) for name in runtimes.MOCHI_MODELS}
+        pinned = runtimes.Download(component.name, "0.1.1", "https://example.invalid/" + component.name,
+                                   manage.sha(component), component.stat().st_size)
+        return component, models, pins, pinned
+
+    def stage_mochi(self, component, models, pins, pinned, host_files=None):
+        archive = self.root / f"mochi-release-{len(list(self.root.glob('mochi-release-*')))}.zip"
+        with zipfile.ZipFile(archive, "w") as release:
+            release.writestr("OptiScaler.ini", "[DlssNr]\nEnabled=false\nNrBackend=lmxxf\n")
+            release.writestr("OptiScaler.dll", b"MZ host")
+            for name in ("LmxxfNrRuntime.dll", "LmxxfNrRuntime.pak"):
+                release.writestr(name, name)
+            release.writestr("Licenses/AMDNR_NOTICE.txt", "main notice")
+            for name, data in (host_files or {"dlssnr-amd/shaders/g_attn.spv": b"old",
+                                              "dlssnr-amd/shaders/runtime/runtime_prep.spv": b"host only"}).items():
+                release.writestr(name, data)
+        staged = self.root / f"staged-{archive.stem}"
+        with patch.dict(manage.RELEASES, {manage.sha(archive): "test"}), \
+                patch.dict(manage.MOCHI_COMPONENTS, {"test": pinned}), \
+                patch.object(manage.runtimes, "MOCHI_MODELS", pins):
+            manage.stage(archive, self.compiler, staged, self.build, None, mochi=(component, models))
+        return staged
+
+    def test_mochi_is_staged_beside_lmxxf_without_changing_the_default(self):
+        staged = self.stage_mochi(*self.mochi_inputs())
+        folder = staged / runtimes.MOCHI_FOLDER
+        self.assertEqual((staged / runtimes.MOCHI_RUNTIME).read_bytes(), b"MZ mochi")
+        # The component's newer file wins; files only the host carries stay.
+        self.assertEqual((folder / "shaders/g_attn.spv").read_bytes(), b"new")
+        self.assertEqual((folder / "shaders/runtime/runtime_prep.spv").read_bytes(), b"host only")
+        for name in runtimes.MOCHI_MODELS:
+            self.assertTrue((folder / name).read_bytes().startswith(b"NRMODEL1"), name)
+        self.assertEqual((staged / "Licenses/AMDNR_NOTICE.txt").read_text(), "main notice")
+        self.assertEqual((staged / "Licenses/LICENSE-mochizuki0323.txt").read_bytes(), b"MIT")
+        for name in ("model-tools/dlssnr_extract_model.exe", "MOCHI-README.txt"):
+            self.assertFalse((staged / name).exists(), name)
+        self.assertRegex((staged / "OptiScaler.ini").read_text(), r"(?m)^NrBackend=lmxxf$")
+        components = json.loads((staged / "amdnr-linux/components.json").read_text())
+        self.assertEqual(components["neural_runtime"], "lmxxf")
+        self.assertEqual(components["mochi"]["version"], "0.1.1")
+        self.assertEqual(components["mochi"]["dlssnr_version"], runtimes.DLSSNR_FOR_MOCHI[0])
+        source = (staged / "amdnr-linux/SOURCE.txt").read_text()
+        self.assertIn("mochizuki0323", source)
+        self.assertIn("do not share or upload", source)
+
+    def test_mochi_needs_its_pinned_component_and_extracted_networks(self):
+        component, models, pins, pinned = self.mochi_inputs()
+        wrong_networks = {name: "0" * 64 for name in pins}
+        cases = ((dict(pinned=replace(pinned, sha256="0" * 64)), "checksum mismatch"),
+                 (dict(pins=wrong_networks), "is not the network extracted"),
+                 (dict(models=self.root / "missing"), "Missing Mochi network"))
+        for options, message in cases:
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                arguments = {"component": component, "models": models, "pins": pins, "pinned": pinned, **options}
+                self.stage_mochi(**arguments)
+        component, models, pins, pinned = self.mochi_inputs(**{"MochizukiNrRuntime.dll": None})
+        with self.assertRaisesRegex(ValueError, "does not contain MochizukiNrRuntime.dll"):
+            self.stage_mochi(component, models, pins, pinned)
+        with self.assertRaisesRegex(ValueError, "has no pinned Mochi component"):
+            self.stage(b"MZ host", mochi=(component, models))
+        self.assertFalse(any(re.match(r"staged-", path.name) for path in self.root.iterdir()))
+
+    def test_set_runtime_switches_only_nrbackend_of_an_installation(self):
+        game = self.root / "game"
+        game.mkdir()
+        ini = game / "OptiScaler.ini"
+        ini.write_text("; keep\n[DlssNr]\nEnabled=true\nNrBackend = lmxxf\n[Other]\nNrBackend=x\n")
+        with self.assertRaisesRegex(ValueError, "No AMDNR Linux installation"):
+            manage.set_runtime(game, "mochizuki")
+        (game / manage.RECORD).write_text("{}")
+        with self.assertRaisesRegex(ValueError, "no mochizuki runtime"):
+            manage.set_runtime(game, "mochizuki")
+        (game / runtimes.MOCHI_RUNTIME).write_bytes(b"MZ")
+        (game / runtimes.MOCHI_FOLDER).mkdir()
+        for name in runtimes.MOCHI_MODELS:
+            (game / runtimes.MOCHI_FOLDER / name).write_bytes(b"NRMODEL1")
+        manage.set_runtime(game, "mochizuki")
+        self.assertEqual(ini.read_text(), "; keep\n[DlssNr]\nEnabled=true\nNrBackend=mochizuki\n[Other]\nNrBackend=x\n")
+        with self.assertRaisesRegex(ValueError, "no lmxxf runtime"):
+            manage.set_runtime(game, "lmxxf")
+
+    def test_mochi_networks_are_extracted_by_the_pinned_tool_and_checked(self):
+        component, _, pins, _ = self.mochi_inputs()
+        dlssnr = self.root / "nvngx_dlssnr.dll"
+        dlssnr.write_bytes(b"MZ nvidia")
+        wine = self.root / "wine"
+        # Stands in for Wine: writes what the extractor would, into its second argument.
+        wine.write_text("#!/bin/sh\nout=$(printf '%s' \"$3\" | sed 's/^Z://; s#\\\\#/#g')\n"
+                        "for n in dlssnr.bin dlssnr-small.bin; do printf 'NRMODEL1%s' \"$n\" > \"$out/$n\"; done\n"
+                        "echo junk > \"$out/extra.txt\"\n")
+        wine.chmod(0o755)
+        destination = self.root / "data/models/310.9.16"
+        pinned_dll = (runtimes.DLSSNR_FOR_MOCHI[0], digest(b"MZ nvidia"))
+        pinned_tool = (runtimes.MOCHI_EXTRACTOR[0], digest(b"MZ extractor"))
+        with patch.object(runtimes, "MOCHI_MODELS", pins), patch.object(runtimes, "DLSSNR_FOR_MOCHI", pinned_dll), \
+                patch.object(runtimes, "MOCHI_EXTRACTOR", pinned_tool):
+            self.assertEqual(runtimes.extract_mochi_models(component, dlssnr, destination, str(wine)), destination)
+            self.assertEqual(sorted(path.name for path in destination.iterdir()), sorted(pins))
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                runtimes.extract_mochi_models(component, wine, destination, str(wine))
+        with patch.object(runtimes, "DLSSNR_FOR_MOCHI", pinned_dll), patch.object(runtimes, "MOCHI_EXTRACTOR", pinned_tool):
+            with self.assertRaisesRegex(ValueError, "is not the network extracted"):
+                runtimes.extract_mochi_models(component, dlssnr, self.root / "other", str(wine))
+        self.assertFalse((self.root / "other").exists())
+
     def stage_alternate(self, members, **components):
         """Stage an archive laid out like the pre-SR release, under a test digest."""
         archive = self.root / f"alternate-{len(list(self.root.glob('alternate-*')))}.zip"

@@ -112,10 +112,28 @@ The stage command accepts these checksum-pinned upstream archives:
 | [0.3.5.8](https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha0.3.5.8/AMDNR-v0.3.5.8.zip) | `5be27149c19442c4b022e993c679fdd17879fa68a5b472afa4521205e1e90695` |
 | [0.3.5.8R2](https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha0.3.5.8R2/AMDNR-v0.3.5.8R2.zip) | `a11143327ede14ff4d7fe50ea0ce9d148320aeec4cd163f11c8c9973c944a97d` |
 | [0.3.5.8R2 lmxxf](https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha0.3.5.8R2/AMDNR-lmxxf-0.3.5.8R2.zip) | `58ccdf75c1caace59826433c77a23a00c2c77dc9842868917bfc3be9a10f9607` |
+| [0.3.5.8.30](https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha0.3.5.8.30/AMDNR-v0.3.5.8.30.zip) (2026-12-09 snapshot) | `e4bb75c46c9644123c2788dd7751138bb4c2bca6f0a263d202fccac6da633de1` |
+| [0.3.5.8.30 lmxxf 0.4.6.2](https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha0.3.5.8.30/AMDNR-lmxxf-0.4.6.2.zip) | `cefd04ff6f10fa56ad72d4c3932d60183bb0d4412daef2638c4ebb7cfa6339be` |
+| [0.3.5.8.30 Mochi 0.1.1](https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha0.3.5.8.30/AMDNR-Mochi-0.1.1-component.zip) | `b6b56c2189a3e2e4573caba847348c46e54da3166a6314d16c9305f87b6e96f8` |
 
 From 0.3.5.8R2 the lmxxf runtime (`LmxxfNrRuntime.dll` and `.pak`) is a separate
 archive on the same release. Give it with `--lmxxf-archive`; staging refuses
 0.3.5.8R2 without it, and places both files beside the host as before.
+
+0.3.5.8.30 can also carry Mochi 0.1.1 (mochizuki0323) beside lmxxf. Its networks are
+NVIDIA's and are in no archive: extract them once on your PC from `nvngx_dlssnr.dll`
+310.9.16 (some games ship it in their Streamline/DLSS folder), then stage with the component.
+lmxxf stays the default; choose Mochi per game with `set-runtime`:
+
+```sh
+python3 linux/manage.py extract-mochi-models --component AMDNR-Mochi-0.1.1-component.zip --dlssnr /path/to/nvngx_dlssnr.dll
+python3 linux/manage.py stage ... --lmxxf-archive AMDNR-lmxxf-0.4.6.2.zip --mochi-component AMDNR-Mochi-0.1.1-component.zip
+python3 linux/manage.py set-runtime "/path/to/game" mochizuki
+```
+
+On Linux Mochi runs through its Vulkan bridge on RADV (vkd3d-proton has no AMD D3D12
+extension, so its D3D12 passthrough declines); a staged package with Mochi holds NVIDIA's
+networks and must not be shared.
 
 `setup.py` and the manager download 0.3.5.6. Its archive has the same files as
 0.3.5.5R4 and an identical `OptiScaler.ini`; the host, the lmxxf runtime, its

@@ -36,6 +36,15 @@ LMXXF_ARCHIVES = {
         "cefd04ff6f10fa56ad72d4c3932d60183bb0d4412daef2638c4ebb7cfa6339be", 794824609),
 }
 LMXXF_FILES = ("LmxxfNrRuntime.dll", "LmxxfNrRuntime.pak")
+# Mochi is a third, optional component of the release. Staging it does not
+# change NrBackend: lmxxf stays the default and Mochi is chosen per game.
+MOCHI_COMPONENTS = {
+    "0.3.5.8.30": runtimes.Download(
+        "AMDNR-Mochi-0.1.1-component.zip", "0.1.1",
+        "https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha0.3.5.8.30/AMDNR-Mochi-0.1.1-component.zip",
+        "b6b56c2189a3e2e4573caba847348c46e54da3166a6314d16c9305f87b6e96f8", 126678870),
+}
+NEURAL_RUNTIMES = ("lmxxf", "mochizuki")
 # A style for the in-game Neural tab's first custom slot (Style slots > Apply), not a default: the
 # residual limit and edge guard that removed most of NR's edge halos and colour drift on lmxxf in
 # Black Myth: Wukong and Resident Evil Requiem (linux/quality). A slot sets only the keys it names.
@@ -81,12 +90,14 @@ def extract(archive, target, wanted):
             copied.append(name)
     return copied
 
-def stage(archive, compiler, output, build, rocm, daniel=None, optipatcher=None, model_e=None, lmxxf=None):
+def stage(archive, compiler, output, build, rocm, daniel=None, optipatcher=None, model_e=None, lmxxf=None,
+          mochi=None):
     """Stage a package. daniel is (Runtime, directory of verified files),
     optipatcher is (Plugin, verified .asi path) and model_e is the (folder,
     details) of a Model E built on this PC; all come from runtimes.
     archive is a pinned AMDNR release or a pinned alternate host build;
-    lmxxf is that release's separate lmxxf archive, for releases that have one."""
+    lmxxf is that release's separate lmxxf archive, for releases that have one;
+    mochi is (its Mochi component archive, folder of networks extracted on this PC)."""
     if output.exists():
         raise ValueError(f"Output already exists: {output}")
     release_sha = sha(archive)
@@ -109,6 +120,13 @@ def stage(archive, compiler, output, build, rocm, daniel=None, optipatcher=None,
         raise ValueError(f"{host_name} has no separate lmxxf archive.")
     if separate and sha(lmxxf) != separate.sha256:
         raise ValueError(f"Expected the pinned, unmodified {separate.name}; checksum mismatch.")
+    mochi_component = None if alternate else MOCHI_COMPONENTS.get(version)
+    if mochi:
+        if not mochi_component:
+            raise ValueError(f"{host_name} has no pinned Mochi component.")
+        if sha(mochi[0]) != mochi_component.sha256:
+            raise ValueError(f"Expected the pinned, unmodified {mochi_component.name}; checksum mismatch.")
+        runtimes.check_mochi_models(mochi[1])
     inputs = [compiler, build / "d3d12.dll", build / "d3d12core.dll",
               build / "x86_64-unix/amdhip64_7.so", build / "x86_64-windows/amdhip64_7.dll",
               build / "x86_64-unix/libamdnr_signal_guard.so"]
@@ -133,6 +151,21 @@ def stage(archive, compiler, output, build, rocm, daniel=None, optipatcher=None,
             if not all((target / name).is_file() for name in LMXXF_FILES):
                 raise ValueError(f"{separate.name} does not contain the lmxxf runtime.")
         components = {"neural_runtime": "lmxxf", "daniel": None, "optipatcher": None}
+        if mochi:
+            folder = runtimes.MOCHI_FOLDER + "/"
+            # The host archive carries an older dlssnr-amd/; the component's
+            # newer files replace the ones they share, as the Windows launcher
+            # installs the component over the mod.
+            extract(archive, target, lambda name: name.startswith(folder))
+            extract(mochi[0], target, lambda name: name.startswith(folder) or name == runtimes.MOCHI_RUNTIME
+                    or (name.startswith("Licenses/") and not (target / name).exists()))
+            if not (target / runtimes.MOCHI_RUNTIME).is_file():
+                raise ValueError(f"{mochi_component.name} does not contain {runtimes.MOCHI_RUNTIME}.")
+            for name in runtimes.MOCHI_MODELS:
+                shutil.copy2(Path(mochi[1]) / name, target / folder / name)
+            # Recorded only when present, so other packages keep their existing description.
+            components["mochi"] = {"version": mochi_component.version, "url": mochi_component.url,
+                                   "sha256": mochi_component.sha256, "dlssnr_version": runtimes.DLSSNR_FOR_MOCHI[0]}
         if model_e:
             if alternate or not runtimes.host_loads_model_e(target / "winmm.dll"):
                 raise ValueError(f"{host_name} cannot load Model E; it needs AMDNR 0.3.5.6 or newer.")
@@ -237,6 +270,10 @@ def stage(archive, compiler, output, build, rocm, daniel=None, optipatcher=None,
                f"Host/runtime: {host_name}, {release_url}\n")
             + f"Archive SHA-256: {release_sha}\n"
             + (f"lmxxf archive: {separate.url}, SHA-256 {separate.sha256}\n" if separate else "")
+            + (f"Mochi {mochi_component.version} by mochizuki0323 (MIT), AMDNR component: {mochi_component.url}, "
+               f"SHA-256 {mochi_component.sha256}. Its networks in {runtimes.MOCHI_FOLDER} were extracted on this PC "
+               f"from NVIDIA's nvngx_dlssnr.dll {runtimes.DLSSNR_FOR_MOCHI[0]} and remain NVIDIA's property: "
+               "do not share or upload these files.\n" if mochi else "")
             + "Linux bridge: GPL-3.0-or-later; vkd3d-proton patch: LGPL-2.1-or-later.\n"
             "Bridge source and graphics patch: amdnr-linux/source/linux.\n"
             "The shader compiler is supplied from the user's own installation.\n"
@@ -335,6 +372,35 @@ def install(package, game, proxy="auto", executable=None):
         raise
     print(f"Installed in {game} using {selected}\nSteam launch option: \"{game / 'amdnr-linux/run.sh'}\" %command%")
 
+def set_runtime(game, runtime):
+    """Choose the neural runtime of one installed game: only [DlssNr] NrBackend changes."""
+    game = game.resolve()
+    if runtime not in NEURAL_RUNTIMES:
+        raise ValueError(f"Choose one of: {', '.join(NEURAL_RUNTIMES)}.")
+    if not (game / RECORD).is_file():
+        raise ValueError(f"No AMDNR Linux installation in {game}.")
+    files = {"lmxxf": LMXXF_FILES, "mochizuki": (runtimes.MOCHI_RUNTIME,
+                                                  *(f"{runtimes.MOCHI_FOLDER}/{n}" for n in runtimes.MOCHI_MODELS))}
+    missing = [name for name in files[runtime] if not (game / name).is_file()]
+    if missing:
+        raise ValueError(f"This installation has no {runtime} runtime (missing {', '.join(missing)}); "
+                         "install a package staged with it.")
+    ini = game / "OptiScaler.ini"
+    lines = ini.read_text(encoding="utf-8-sig").splitlines()
+    section, changed = "", False
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section = stripped[1:-1]
+        elif section == "DlssNr" and stripped.split("=", 1)[0].strip() == "NrBackend" and "=" in stripped:
+            lines[index], changed = "NrBackend=" + runtime, True
+    if not changed:
+        raise ValueError(f"{ini} has no [DlssNr] NrBackend setting.")
+    temporary = ini.with_suffix(".ini.tmp")
+    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    temporary.replace(ini)
+    print(f"Neural runtime for {game}: {runtime}")
+
 def uninstall(game, force=False):
     game = game.resolve()
     record_path = game / RECORD
@@ -419,6 +485,20 @@ def main():
     s.add_argument("--model-e", type=Path, metavar="DIR",
                    help="Model E built on this PC by setup.py prepare --model-e (its HelixSR folder); "
                         "selects FfxSRProvider=helix_e")
+    s.add_argument("--mochi-component", type=Path, metavar="ZIP",
+                   help="The release's pinned AMDNR-Mochi-<version>-component.zip; adds Mochi beside lmxxf")
+    s.add_argument("--mochi-models", type=Path, metavar="DIR",
+                   help="Networks from manage.py extract-mochi-models (default: its output folder)")
+    x = sub.add_parser("extract-mochi-models",
+                       help="Extract Mochi's networks on this PC from NVIDIA's nvngx_dlssnr.dll 310.9.16")
+    x.add_argument("--component", type=Path, required=True, metavar="ZIP")
+    x.add_argument("--dlssnr", type=Path, required=True, metavar="DLL",
+                   help="nvngx_dlssnr.dll 310.9.16, from a game that ships DLSS NR")
+    x.add_argument("--output", type=Path, help="Default: ~/.local/share/amdnr-linux/models/310.9.16")
+    x.add_argument("--wine", default="wine", help="Wine binary that runs the Windows extractor")
+    r = sub.add_parser("set-runtime", help="Choose an installed game's neural runtime ([DlssNr] NrBackend)")
+    r.add_argument("game", type=Path)
+    r.add_argument("runtime", choices=NEURAL_RUNTIMES)
     i = sub.add_parser("install")
     i.add_argument("package", type=Path)
     i.add_argument("game", type=Path)
@@ -453,8 +533,21 @@ def main():
             model_e = runtimes.load_model_e(args.model_e) if args.model_e else None
             if args.model_e and model_e is None:
                 raise ValueError(f"Not a Model E built by setup.py for HelixSR {runtimes.HELIXSR.version}: {args.model_e}")
+            if args.mochi_models and not args.mochi_component:
+                raise ValueError("--mochi-models needs --mochi-component.")
+            mochi = ((args.mochi_component, args.mochi_models or runtimes.mochi_models_folder())
+                     if args.mochi_component else None)
             stage(args.archive, args.compiler, args.output, args.build, args.rocm, daniel, optipatcher, model_e,
-                  args.lmxxf_archive)
+                  args.lmxxf_archive, mochi)
+    elif args.command == "extract-mochi-models":
+        digest = sha(args.component)
+        if not any(component.sha256 == digest for component in MOCHI_COMPONENTS.values()):
+            raise ValueError("Expected a pinned, unmodified AMDNR Mochi component; checksum mismatch.")
+        output = runtimes.extract_mochi_models(args.component, args.dlssnr,
+                                               args.output or runtimes.mochi_models_folder(), args.wine)
+        print(f"Extracted Mochi's networks to {output}. They remain NVIDIA's property: do not share them.")
+    elif args.command == "set-runtime":
+        set_runtime(args.game, args.runtime)
     elif args.command == "install":
         install(args.package.resolve(), args.game, args.proxy, args.exe)
     elif args.command == "switch-proxy":

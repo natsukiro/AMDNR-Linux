@@ -440,6 +440,79 @@ def stage_model_e(built, package):
     return digests[0]
 
 
+# Mochi (mochizuki0323, MIT) through AMDNR's own component. Its runtime reads
+# NVIDIA's NR networks from dlssnr-amd/ beside the host; they are not in any
+# archive. The component's dlssnr_extract_model.exe extracts them on this PC
+# from nvngx_dlssnr.dll 310.9.16, which the user supplies (games that ship DLSS
+# NR carry it). Extraction is deterministic, so the outputs are pinned too.
+# On Linux the runtime runs through its Vulkan bridge on RADV: vkd3d-proton has
+# no IAmdExtD3DDevice5, so its D3D12 passthrough canary always declines.
+MOCHI_FOLDER = "dlssnr-amd"
+MOCHI_RUNTIME = "MochizukiNrRuntime.dll"
+MOCHI_EXTRACTOR = ("model-tools/dlssnr_extract_model.exe",
+                   "4fd57201c4e2a86555b82a7d023f554085c0ebaea3a54e0406b6102b9cbdfbcf")
+DLSSNR_FOR_MOCHI = ("310.9.16", "2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f")
+MOCHI_MODELS = {
+    "dlssnr.bin": "2b41c888cf4155b8958c665ba64018ab0bd25c85fc71a2b6db86d0d04d1f7fbd",
+    "dlssnr-small.bin": "7e966e2639dbec6596aa0bac3b8761137d2c40ca8cb4aca30df7ca10043c6e33",
+}
+_MOCHI_MODEL_MAGIC = b"NRMODEL1"
+
+
+def mochi_models_folder():
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    return data / "amdnr-linux/models" / DLSSNR_FOR_MOCHI[0]
+
+
+def check_mochi_models(folder):
+    """Raise unless folder holds exactly the pinned extracted networks."""
+    for name, digest in MOCHI_MODELS.items():
+        path = Path(folder) / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Missing Mochi network: {path}. Run: manage.py extract-mochi-models")
+        with path.open("rb") as source:
+            magic = source.read(len(_MOCHI_MODEL_MAGIC))
+        if magic != _MOCHI_MODEL_MAGIC or _sha(path) != digest:
+            raise ValueError(f"{path} is not the network extracted from nvngx_dlssnr.dll {DLSSNR_FOR_MOCHI[0]}.")
+
+
+def extract_mochi_models(component, dlssnr, destination, wine="wine", prefix=None):
+    """Run the component's extractor under Wine on the user's nvngx_dlssnr.dll.
+
+    Only the pinned extractor is run, on the pinned DLL, into a fresh folder;
+    the result is checked before it replaces destination."""
+    if _sha(dlssnr) != DLSSNR_FOR_MOCHI[1]:
+        raise ValueError(f"Expected NVIDIA's nvngx_dlssnr.dll {DLSSNR_FOR_MOCHI[0]}; checksum mismatch.")
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="amdnr-mochi-", dir=destination.parent) as temporary:
+        work = Path(temporary)
+        name, digest = MOCHI_EXTRACTOR
+        with zipfile.ZipFile(component) as bundle:
+            with bundle.open(name) as source, (work / "extract.exe").open("wb") as sink:
+                shutil.copyfileobj(source, sink)
+        if _sha(work / "extract.exe") != digest:
+            raise ValueError("The component's model extractor does not match its pinned digest.")
+        output = work / "models"
+        output.mkdir()
+        environment = {**os.environ, "WINEDEBUG": "-all",
+                       "WINEPREFIX": str(prefix or Path(temporary) / "prefix")}
+        windows = lambda path: "Z:" + str(Path(path).resolve()).replace("/", "\\")
+        result = subprocess.run([wine, str(work / "extract.exe"), windows(dlssnr), windows(output)],
+                                env=environment, stdin=subprocess.DEVNULL, capture_output=True,
+                                text=True, errors="replace", timeout=_BUILD_TIMEOUT)
+        if result.returncode != 0:
+            raise ValueError(f"The model extractor failed ({result.returncode}): {result.stdout[-500:]}{result.stderr[-500:]}")
+        check_mochi_models(output)
+        for path in output.iterdir():
+            if path.name not in MOCHI_MODELS:
+                path.unlink()
+        if destination.exists():
+            shutil.rmtree(destination)
+        output.replace(destination)
+    return destination
+
+
 def model_e_folder(cache):
     return Path(cache) / "model-e" / f"HelixSR-{HELIXSR.version}"
 
