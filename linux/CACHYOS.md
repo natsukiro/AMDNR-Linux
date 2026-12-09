@@ -99,3 +99,22 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
 - Version : `v0.3.8-cachyos`.
 - Installations existantes (CS2, Age of Mythology Retold) migrées en place après validation,
   avec sauvegarde ; l'ancien paquet 0.3.5.6 et `/tmp/opencode` ne sont pas touchés.
+
+## Paquet, profil et migrations (2026-12-09)
+
+- `linux/packaging/arch/PKGBUILD` (`amdnr-linux-git`) compile le pont et vkd3d-proton sur la
+  machine, installe l'arbre dans `/opt/amdnr-linux` avec le `BINARY-SHA256SUMS` que vérifie
+  `setup.py`, plus `amdnr-linux-manager`, `amdnr-linux-manage` et l'entrée `.desktop`.
+  Installé sur la machine de référence. L'ancienne entrée utilisateur, qui pointait vers une
+  AppImage dans `/tmp/opencode` avec `NoDisplay=true`, est sauvegardée sous
+  `~/.cache/amdnr-linux/backups/desktop-*` pour que l'entrée du paquet s'affiche.
+- `setup.py` (donc le gestionnaire) prépare désormais 0.3.5.8.30 + lmxxf 0.4.6.2 ; `--mochi`
+  ajoute Mochi si ses réseaux sont déjà extraits.
+- Profil : modèle `linux/packaging/profile.example.toml` ; profil réel dans
+  `~/.config/amdnr-linux/profile.toml`.
+- Migrations (sauvegardes sous `~/.cache/amdnr-linux/backups/`, réglages explicites de
+  l'utilisateur reportés sur les nouveaux défauts) :
+  - Cyberpunk 2077 : paquet avec Mochi, `NrBackend=mochizuki`.
+  - Age of Mythology Retold : 0.3.5.6 → paquet avec Mochi, lmxxf ; l'utilisateur y avait
+    désactivé NR (`[DlssNr] Enabled=false`), réglage conservé. Pas relancé après migration.
+  - Cities: Skylines II : paquet lmxxf seul (DX11, sans passe neuronale). Pas relancé.
