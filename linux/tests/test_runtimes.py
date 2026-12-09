@@ -78,14 +78,16 @@ class CatalogTests(unittest.TestCase):
             self.assertNotIn("0.3.1", runtimes.HOST_RUNTIMES[version])
         # 0.3.5.8R2's host pins the same pass digests as 0.3.5.6.
         self.assertEqual(runtimes.HOST_RUNTIMES["0.3.5.8R2"], runtimes.HOST_RUNTIMES["0.3.5.6"])
-        self.assertEqual(set(manage.LMXXF_ARCHIVES), {"0.3.5.8R2"})
+        self.assertEqual(set(manage.LMXXF_ARCHIVES), {"0.3.5.8R2", "0.3.5.8.30"})
         for version, separate in manage.LMXXF_ARCHIVES.items():
             self.assertIn(version, manage.RELEASES.values())
             self.assertRegex(separate.sha256, r"^[0-9a-f]{64}$")
             self.assertEqual(separate.version, version)
             self.assertEqual(separate.url, "https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/"
                                            f"Alpha{version}/{separate.name}")
-            self.assertEqual(separate.name, f"AMDNR-lmxxf-{version}.zip")
+            # Up to 0.3.5.8R2 the asset carried the host version; from 0.3.5.8.30 it
+            # carries lmxxf's own (AMDNR-lmxxf-0.4.6.2.zip).
+            self.assertRegex(separate.name, r"^AMDNR-lmxxf-[0-9][0-9A-Za-z.]*\.zip$")
 
     def test_lookup_rejects_unknown_versions(self):
         self.assertEqual(runtimes.daniel_runtime("0.5.1").pass_sha256[:8], "493b4a3b")

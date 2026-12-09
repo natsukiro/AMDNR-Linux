@@ -56,6 +56,26 @@ Jeu de test : Cities: Skylines II en D3D12 (`CS2_DX12=1`).
 - **`libelf1` réépinglé** en `0.186-1ubuntu0.2` : la `0ubuntu0.1` n'est plus sur
   archive.ubuntu.com (404).
 
+- **CS2 n'est pas un jeu de test D3D12.** `-force-d3d12` donne un écran noir même sans
+  AMDNR (`Kernel 'KDepthDownsample8DualUav' not found` en boucle). CS2 reste en DX11 : AMDNR n'y
+  apporte qu'OptiScaler (FSR, FG), jamais la passe neuronale.
+- **Le garde-fou de signaux ne se chargeait pas sous pressure-vessel** (umu, Steam Linux
+  Runtime) : un nom nu dans `LD_PRELOAD` n'est cherché que dans le cache ld.so de l'hôte.
+  Corrigé : chemin absolu, copié dans `~/.cache/amdnr-linux/preload/` si le chemin du jeu
+  contient des espaces.
+
+## Validation
+
+- **Étape 0 validée le 2026-12-09** sur Cyberpunk 2077 (GOG, D3D12, FSR 4.1.1), GE-Proton11-17,
+  préfixe `~/.cache/amdnr-linux/test-prefixes/cp2077`, lanceur `~/Games/cp2077-amdnr.sh` :
+  `[NR-STATE] runtime=lmxxf state=on`, plus de 7 200 images traitées par lmxxf, aucune erreur,
+  fermeture propre, image jugée bonne par l'utilisateur (comparaison NR on/off en jeu).
+- **Étape 1** : hôte 0.3.5.8.30 et lmxxf 0.4.6.2 épinglés dans `manage.py`. L'archive lmxxf
+  porte désormais la version de lmxxf (`AMDNR-lmxxf-0.4.6.2.zip`) et n'apparaît pas dans
+  `SHA256SUMS.txt` : son empreinte vient de l'API GitHub. Banc GPU complet réussi.
+  `AMDNRFinalImageFlow.dll` (transfert d'image d'Anywhere/Desktop NR) et `dlssnr-amd/` (Mochi)
+  ne sont pas encore inclus dans le paquet.
+
 ## Dépôt et version
 
 - Fork GitHub de `hassanm0301/AMDNR-Linux` ; remote `upstream-windows` =

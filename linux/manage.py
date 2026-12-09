@@ -18,6 +18,9 @@ RELEASES = {
     "e7ffc09696f1a4e06d26dc0c228d15a9c74a0e56e3d24be6a130a0f5e49968d8": "0.3.5.6",
     "5be27149c19442c4b022e993c679fdd17879fa68a5b472afa4521205e1e90695": "0.3.5.8",
     "a11143327ede14ff4d7fe50ea0ce9d148320aeec4cd163f11c8c9973c944a97d": "0.3.5.8R2",
+    # Snapshot of 2026-12-09: upstream replaced this tag's assets under the same
+    # name until that day, so the pin names the archive, not the tag.
+    "e4bb75c46c9644123c2788dd7751138bb4c2bca6f0a263d202fccac6da633de1": "0.3.5.8.30",
 }
 # From 0.3.5.8R1 the lmxxf runtime is a separate archive on the same GitHub
 # release; the host still loads both files from beside itself.
@@ -26,6 +29,11 @@ LMXXF_ARCHIVES = {
         "AMDNR-lmxxf-0.3.5.8R2.zip", "0.3.5.8R2",
         "https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha0.3.5.8R2/AMDNR-lmxxf-0.3.5.8R2.zip",
         "58ccdf75c1caace59826433c77a23a00c2c77dc9842868917bfc3be9a10f9607", 765998225),
+    # Not listed in the release's SHA256SUMS.txt; digest from the GitHub asset record.
+    "0.3.5.8.30": runtimes.Download(
+        "AMDNR-lmxxf-0.4.6.2.zip", "0.3.5.8.30",
+        "https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/Alpha0.3.5.8.30/AMDNR-lmxxf-0.4.6.2.zip",
+        "cefd04ff6f10fa56ad72d4c3932d60183bb0d4412daef2638c4ebb7cfa6339be", 794824609),
 }
 LMXXF_FILES = ("LmxxfNrRuntime.dll", "LmxxfNrRuntime.pak")
 # A style for the in-game Neural tab's first custom slot (Style slots > Apply), not a default: the
