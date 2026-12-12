@@ -172,12 +172,12 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
 - **Test Frame Generation AoM (2026-12-12)** — 11 configurations testées. Enum FG extraite du
   binaire (`strings dxgi.dll`) : NoFG, XeFG, FSRFG, DLSSG, NvngxFG, FSRFG30, Reprojection,
   Upscaler, ForceXeLL, Nukems. `OptiFG` est un nom de section ini, pas une valeur enum.
-  - Tests 1–6 (exploratoires) :
-    - `auto/auto` → `NoFG->NoFG`. `EnableFsr2Inputs=auto` + FG → non concluant (observé trop tôt).
+  - Tests 1–9 (confondus : `sed` non-scopé a aussi activé OutputScaling, DLSS, CAS, Magnifier,
+    AmdRtgi, AmdLook en plus de FrameGen ; `upscale=5160x2160` en test 7 confirmait
+    OutputScaling actif) :
+    - `auto/auto` → `NoFG->NoFG`. `EnableFsr2Inputs=auto` + FG → non concluant.
     - `XeFG/XeFG` → `XeFG->NoFG`. `XeFG/FSRFG` → swapchain créé, NoteIdlePresent.
     - `FSRFG/FSRFG` → idem. `OptiFG/OptiFG` → `NoFG->NoFG` (non reconnu).
-  - Tests 7–9 (confondus : `sed` non-scopé a aussi activé OutputScaling, DLSS, CAS, etc.
-    — `upscale=5160x2160` confirmait OutputScaling actif) :
     - `Upscaler/FSRFG` → swapchain créé, NoteIdlePresent.
     - `Upscaler/XeFG` → contexte XeFG créé, NoteIdlePresent.
     - `Upscaler/DLSSG` → `fg=none`, pas de swapchain.
@@ -190,7 +190,7 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
   **Conclusion** : dans cette build AMDNR 0.3.5.8.31, l'entrée `Upscaler` crée le contexte FG
   et le swapchain XeFG, mais l'output ne s'active pas. Le warning NoteIdlePresent indique :
   « the game's own frame-generation option is off, or its motion vectors were refused ».
-  La cause exacte n'est pas identifiée dans les logs ; le menu overlay « Frame Gen tab » la
-  nommerait mais n'est pas lisible programmatiquement. L'ini a été restauré à l'état stable
+  La cause exacte n'est pas identifiée dans les logs ; le menu overlay (onglet Frame Gen) la
+  nommerait, mais il est désactivé dans cette config (`OverlayMenu=false`) ; non consulté. L'ini a été restauré à l'état stable
   (`FrameGen.Enabled=auto`, `FGInput/FGOutput=auto`, `EnableFsr2Inputs=false`).
 - Cyberpunk 2077 et CS2 restent sur les installations de ce fork.
