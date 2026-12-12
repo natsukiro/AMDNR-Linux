@@ -148,3 +148,25 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
     Test A/B le même jour : après désinstallation complète d'AMDNR (aucune DLL du paquet dans le
     dossier), l'alerte apparaît à l'identique. Elle ne vient donc pas de la migration ni d'AMDNR.
     Le paquet a été réinstallé ensuite avec le même `OptiScaler.ini`.
+
+## Passage au lanceur Linux officiel pour AoM (2026-12-12)
+
+- Lanceur officiel « AMD NR Launcher for Linux » alpha4 (préversion `linux-alpha4`, lanceur
+  0.3.5.139, sha256 `4e23c42e…`) installé par son assistant : `~/Applications/AMDNR-Launcher.AppImage`,
+  `~/.local/bin/amdnr-cli`, données dans `~/.local/share/AMDNR`. Hôte téléchargé : AMD-NR
+  `0.3.5.8.31 Final`, Mochi 0.1.1 (modèles faits depuis le `nvngx_dlssnr.dll` 310.9.16 de
+  Hogwarts Legacy), ROCm 10.2.0 déjà présent dans `/opt/rocm`.
+- C'est une implémentation indépendante de ce fork : couche Linux 0.2.4 (pont HIP sur le ROCm du
+  système, couche Vulkan `fdtap`, vkd3d-proton `cae8353` + 3 correctifs, `d3dcompiler_47` libre),
+  sans garde-fou de signaux. Elle tourne sur le noyau 7.3.8 sans lui.
+- L'interface refuse AoM (« No DLSS, FSR or XeSS file found ») parce que son FSR2 est intégré à
+  l'exécutable. `amdnr-cli add-manual` puis `amdnr-cli install` (runtime par défaut) l'installent
+  quand même ; proxy `dxgi.dll` « parked », chargé par `amdnr-cli run --game
+  manual-age-of-mythology-retold --`, ligne utilisée par `AoM-Retold.sh`.
+- L'installation officielle réécrit `OptiScaler.ini` : `[Inputs] EnableFsr2Inputs = false` a été
+  remis à la main.
+- Test : menu principal atteint, 0 `[E]`, aucun plantage sur 80 s. Nouveauté : le jeu passe
+  désormais par son chemin DLSS (NGX) ; OptiScaler crée un contexte FSR 3.X qui exécute FSR
+  4.1.2 (2029×849 → 3440×1440). L'upscaler du jeu est donc intercepté, ce qui rend la génération
+  d'images d'OptiScaler possible dans AoM (pas encore testée). NR reste coupé (`Enabled=false`).
+- Cyberpunk 2077 et CS2 restent sur les installations de ce fork.
