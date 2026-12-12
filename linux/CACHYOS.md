@@ -169,23 +169,28 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
   désormais par son chemin DLSS (NGX) ; OptiScaler crée un contexte FSR 3.X qui exécute FSR
   4.1.2 (2029×849 → 3440×1440). L'upscaler du jeu est donc intercepté, ce qui rend la génération
   d'images théoriquement possible dans AoM. NR reste coupé (`Enabled=false`).
-- **Test Frame Generation AoM (2026-12-12)** — 9 configurations testées, enum FG extraite du
+- **Test Frame Generation AoM (2026-12-12)** — 11 configurations testées. Enum FG extraite du
   binaire (`strings dxgi.dll`) : NoFG, XeFG, FSRFG, DLSSG, NvngxFG, FSRFG30, Reprojection,
-  Upscaler, ForceXeLL, Nukems. `OptiFG` est un nom de section ini, pas une valeur FGInput/FGOutput.
-  - `FGInput/FGOutput = auto` → `fg_cfg=NoFG->NoFG`.
-  - `EnableFsr2Inputs = auto` + `FrameGen.Enabled = true` → résultat non concluant (observé à
-    t+11 s seulement ; le contexte upscaler apparaît normalement vers t+23 s).
-  - `XeFG/XeFG` → `XeFG->NoFG` (sortie XeFG refusée sans entrée Upscaler).
-  - `XeFG/FSRFG` → `XeFG->FSRFG`, swapchain FG créé, `fg=fsrfg`, NoteIdlePresent.
-  - `FSRFG/FSRFG` → `FSRFG->FSRFG`, idem.
-  - `Upscaler/FSRFG` → `Upscaler->FSRFG`, swapchain FG créé, NoteIdlePresent.
-  - `Upscaler/XeFG` → `Upscaler->XeFG`, **contexte XeFG créé** + swapchain 3440×1440@157Hz,
-    mais NoteIdlePresent après 10 s.
-  - `Upscaler/DLSSG` → `Upscaler->DLSSG`, résolu dans DIAG mais `fg=none`, pas de swapchain.
-  Le warning commun est : « the output never activated: the game's own frame-generation option
-  is off (it feeds this input), or its motion vectors were refused ». AoM n'utilise FSR2 que
-  pour l'upscaling et n'appelle aucune API de dispatch FG (FSR FG, DLSS FG, XeFG). Dans cette
-  build AMDNR 0.3.5.8.31, l'entrée `Upscaler` crée le contexte FG mais l'output ne s'active
-  pas sans dispatch FG du jeu. L'ini a été restauré à l'état stable (`FrameGen.Enabled = auto`,
-  `FGInput/FGOutput = auto`, `EnableFsr2Inputs = false`).
+  Upscaler, ForceXeLL, Nukems. `OptiFG` est un nom de section ini, pas une valeur enum.
+  - Tests 1–6 (exploratoires) :
+    - `auto/auto` → `NoFG->NoFG`. `EnableFsr2Inputs=auto` + FG → non concluant (observé trop tôt).
+    - `XeFG/XeFG` → `XeFG->NoFG`. `XeFG/FSRFG` → swapchain créé, NoteIdlePresent.
+    - `FSRFG/FSRFG` → idem. `OptiFG/OptiFG` → `NoFG->NoFG` (non reconnu).
+  - Tests 7–9 (confondus : `sed` non-scopé a aussi activé OutputScaling, DLSS, CAS, etc.
+    — `upscale=5160x2160` confirmait OutputScaling actif) :
+    - `Upscaler/FSRFG` → swapchain créé, NoteIdlePresent.
+    - `Upscaler/XeFG` → contexte XeFG créé, NoteIdlePresent.
+    - `Upscaler/DLSSG` → `fg=none`, pas de swapchain.
+  - Tests 10–11 (propres, seul `[FrameGen]` modifié, `upscale=3440x1440` correct) :
+    - `Upscaler/XeFG` → contexte XeFG créé + swapchain 3440×1440@157Hz, XeLL markers envoyés
+      (frame 0), puis NoteIdlePresent : « the output never activated ».
+    - Idem avec `IgnoreInitChecks=true`, `AllowOnThisGame=true`, `AllowDilatedMV=true`.
+  - SR_INPUTS confirme MV bas-résolution (2029×849), `depthInverted=1`, `jitteredMV=0` — les
+    settings `[XeFG]` correspondent (`HighResMV=false`, `DepthInverted=true`, `JitteredMV=false`).
+  **Conclusion** : dans cette build AMDNR 0.3.5.8.31, l'entrée `Upscaler` crée le contexte FG
+  et le swapchain XeFG, mais l'output ne s'active pas. Le warning NoteIdlePresent indique :
+  « the game's own frame-generation option is off, or its motion vectors were refused ».
+  La cause exacte n'est pas identifiée dans les logs ; le menu overlay « Frame Gen tab » la
+  nommerait mais n'est pas lisible programmatiquement. L'ini a été restauré à l'état stable
+  (`FrameGen.Enabled=auto`, `FGInput/FGOutput=auto`, `EnableFsr2Inputs=false`).
 - Cyberpunk 2077 et CS2 restent sur les installations de ce fork.
