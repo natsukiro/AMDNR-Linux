@@ -168,5 +168,20 @@ Jeu de test : Cyberpunk 2077 (Cities: Skylines II en D3D12 est cassé, voir plus
 - Test : menu principal atteint, 0 `[E]`, aucun plantage sur 80 s. Nouveauté : le jeu passe
   désormais par son chemin DLSS (NGX) ; OptiScaler crée un contexte FSR 3.X qui exécute FSR
   4.1.2 (2029×849 → 3440×1440). L'upscaler du jeu est donc intercepté, ce qui rend la génération
-  d'images d'OptiScaler possible dans AoM (pas encore testée). NR reste coupé (`Enabled=false`).
+  d'images théoriquement possible dans AoM. NR reste coupé (`Enabled=false`).
+- **Test Frame Generation AoM (2026-12-12)** — 6 configurations testées :
+  - `FGInput/FGOutput = auto` → `fg_cfg=NoFG->NoFG` (pas de backend sélectionné).
+  - `EnableFsr2Inputs = auto` + `FrameGen.Enabled = true` → conflit avec l'aomhook : OptiScaler
+    hooke les exports FSR2 chiffrés du jeu, le déchiffrement les écrase, le chemin SUBST ne
+    s'active plus. Pas de crash mais pas d'upscaling ni de FG.
+  - `FGInput = XeFG, FGOutput = XeFG` → `fg_cfg=XeFG->NoFG` (sortie XeFG refusée).
+  - `FGInput = XeFG, FGOutput = FSRFG` → `fg_cfg=XeFG->FSRFG`, swapchain FG créé, present hooké,
+    `fg=fsrfg` dans PIPELINE-SNAP, mais « the output never activated: the game's own
+    frame-generation option is off ».
+  - `FGInput = FSRFG, FGOutput = FSRFG` → idem, même warning.
+  - `FGInput = OptiFG, FGOutput = OptiFG` → `fg_cfg=NoFG->NoFG` (valeur non reconnue).
+  **Conclusion** : FG impossible dans AoM. Le jeu n'utilise FSR2 que pour l'upscaling ; il n'appelle
+  aucune API de génération d'images (FSR FG, DLSS FG, XeFG). OptiScaler a besoin que le jeu
+  alimente le pipeline FG — il ne peut pas l'injecter seul. L'ini a été restauré à l'état
+  stable (`FrameGen.Enabled = auto`, `FGInput/FGOutput = auto`, `EnableFsr2Inputs = false`).
 - Cyberpunk 2077 et CS2 restent sur les installations de ce fork.
